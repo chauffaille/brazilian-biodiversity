@@ -46,3 +46,8 @@ BI/tools/_out/
 
 # Stray empty lockfile in the repo root (the Next.js app lives in frontend/)
 /package-lock.json
+
+# AI assistant working files (kept locally, not published)
+CLAUDE.md
+CLAUDE.local.md
+.claude/
