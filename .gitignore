@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets / local config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Raw API payloads: large (~124 MB) and contain public user names/logins.
+# Regenerate with `python scripts/explore_api.py`. Keep the small computed files.
+docs/api_samples/*
+!docs/api_samples/_summary.json
+!docs/api_samples/_headers.json
+!docs/api_samples/_run_meta.json
+
+# Local data / volumes
+data/
+*.log
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# dbt artefacts
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+airflow/logs/
+dbt/.user.yml
+
+# Power BI Desktop local cache / user settings (PBIP)
+**/.pbi/cache.abf
+**/.pbi/localSettings.json
+BI/_backups/
+BI/tools/_out/
+
+# Stray empty lockfile in the repo root (the Next.js app lives in frontend/)
+/package-lock.json

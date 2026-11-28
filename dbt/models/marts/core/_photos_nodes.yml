@@ -1,0 +1,87 @@
+version: 2
+
+models:
+  - name: fact_photos
+    description: "Grain: one row per (observation, openly licensed photo). Real dimensions, medium/large URLs, credit and taxonomic path. All-rights-reserved photos excluded."
+    columns:
+      - {name: photo_id, description: "iNaturalist photo id.", data_tests: [not_null]}
+      - name: observation_id
+        description: "Observation the photo belongs to."
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('fact_observations'), field: observation_id}}
+      - {name: position, description: "Position of the photo in the observation (0 = first)."}
+      - {name: license_code, description: "CC / CC0 licence (never NULL here).", data_tests: [not_null]}
+      - {name: attribution, description: "Credit text to show with the photo.", data_tests: [not_null]}
+      - {name: url_medium, description: "Photo URL, medium size (max 500 px)."}
+      - {name: url_large, description: "Photo URL, large size (max 1024 px)."}
+      - {name: original_width, description: "Original width in pixels."}
+      - {name: original_height, description: "Original height in pixels."}
+      - {name: aspect_ratio, description: "width / height."}
+      - {name: is_research_grade, description: "Photo of a research-grade observation."}
+      - {name: faves_count, description: "Faves of the observation."}
+      - {name: num_identification_agreements, description: "Identifications agreeing with the observation taxon."}
+      - {name: observed_on, description: "Observation date."}
+      - {name: taxon_id, description: "Observation taxon."}
+      - {name: kingdom_id, description: "Lineage id."}
+      - {name: kingdom_name, description: "Lineage name."}
+      - {name: phylum_id, description: "Lineage id."}
+      - {name: phylum_name, description: "Lineage name."}
+      - {name: class_id, description: "Lineage id."}
+      - {name: class_name, description: "Lineage name."}
+      - {name: order_id, description: "Lineage id."}
+      - {name: order_name, description: "Lineage name."}
+      - {name: family_id, description: "Lineage id."}
+      - {name: family_name, description: "Lineage name."}
+      - {name: genus_id, description: "Lineage id."}
+      - {name: genus_name, description: "Lineage name."}
+      - {name: species_id, description: "Lineage id (NULL when identified above species)."}
+      - {name: species_name, description: "Lineage name."}
+      - {name: photo_rank_in_species, description: "1 = best photo of the species (best-photo rule)."}
+      - {name: photo_rank_global, description: "Best-photo rule over all photos (1 = best). The n-th best photo of any node is the n-th lowest value in its subtree.", data_tests: [unique, not_null]}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: {combination_of_columns: [photo_id, observation_id]}
+
+  - name: dim_taxon_node
+    description: "Grain: one row per taxonomic node (kingdom … species) with observations. Path columns select a subtree. Best photo: curated seed, else the best photo of the most observed research-grade wild species of the node (never Homo sapiens), else the best open photo of the node."
+    columns:
+      - {name: node_key, description: "rank:taxon_id (PK).", data_tests: [unique, not_null]}
+      - {name: taxon_id, description: "iNaturalist taxon id of the node."}
+      - name: rank
+        description: "kingdom, phylum, class, order, family, genus, species."
+        data_tests:
+          - accepted_values: {arguments: {values: [kingdom, phylum, class, order, family, genus, species]}}
+      - {name: rank_order, description: "1 = kingdom … 7 = species."}
+      - {name: rank_label_pt, description: "Rank label in Portuguese (Reino … Espécie)."}
+      - {name: scientific_name, description: "Scientific name of the node."}
+      - {name: common_name_pt_br, description: "Portuguese common name (if any)."}
+      - name: parent_node_key
+        description: "node_key of the parent (NULL for kingdoms)."
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_taxon_node'), field: node_key}, config: {where: "parent_node_key is not null"}}
+      - {name: kingdom_name, description: "Path: kingdom."}
+      - {name: phylum_name, description: "Path: phylum (NULL for kingdoms)."}
+      - {name: class_name, description: "Path: class."}
+      - {name: order_name, description: "Path: order."}
+      - {name: family_name, description: "Path: family."}
+      - {name: genus_name, description: "Path: genus."}
+      - {name: species_name, description: "Path: species (species nodes only)."}
+      - {name: observations, description: "Observations in the subtree."}
+      - {name: species, description: "Distinct species in the subtree."}
+      - {name: photos, description: "Openly licensed photos in the subtree."}
+      - {name: best_photo_id, description: "Best photo (rule above)."}
+      - {name: best_photo_observation_id, description: "Observation of the best photo."}
+      - {name: best_photo_url_medium, description: "Best photo, medium URL."}
+      - {name: best_photo_url_large, description: "Best photo, large URL."}
+      - {name: best_photo_width, description: "Best photo original width."}
+      - {name: best_photo_height, description: "Best photo original height."}
+      - {name: best_photo_aspect_ratio, description: "Best photo width / height."}
+      - {name: best_photo_license, description: "Best photo licence."}
+      - {name: best_photo_attribution, description: "Best photo credit."}
+      - name: best_photo_source
+        description: "curated (seed curated_node_photos), auto (best photo of the most observed research-grade species) or fallback (best open photo of the node)."
+        data_tests:
+          - accepted_values: {arguments: {values: [curated, auto, fallback]}, config: {where: "best_photo_id is not null"}}
+      - {name: iucn_status, description: "Global IUCN status of the node taxon."}
+      - {name: establishment_means_brazil, description: "native / endemic / introduced (enriched taxa)."}

@@ -1,0 +1,32 @@
+version: 2
+seeds:
+  - name: quality_grades
+    description: "iNaturalist quality grades with labels (source of dim_quality_grade)."
+    config:
+      column_types: {sort_order: integer, is_verifiable: boolean}
+    columns:
+      - name: quality_grade
+        description: "Code as sent by the API."
+        data_tests: [unique, not_null]
+  - name: brazil_states
+    description: "The 27 Brazilian federative units with IBGE code and macro-region (static reference)."
+    config:
+      column_types: {ibge_code: integer}
+    columns:
+      - name: state_code
+        description: "Two-letter UF code."
+        data_tests: [unique, not_null]
+      - name: state_name
+        description: "Official name, matched to the iNaturalist state place name."
+        data_tests: [unique, not_null]
+  - name: curated_node_photos
+    description: "Manual best-photo overrides for dim_taxon_node: node_key (rank:taxon_id, e.g. kingdom:1) -> photo_id of an openly licensed photo in fact_photos. Rows whose photo is not in Gold are ignored."
+    config:
+      column_types: {node_key: text, photo_id: bigint, note: text}
+    columns:
+      - name: node_key
+        description: "rank:taxon_id of the node."
+        data_tests: [unique, not_null]
+      - name: photo_id
+        description: "iNaturalist photo id to use."
+        data_tests: [not_null]

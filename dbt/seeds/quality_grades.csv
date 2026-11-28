@@ -1,0 +1,4 @@
+quality_grade,quality_grade_label_en,quality_grade_label_pt,description,sort_order,is_verifiable
+research,Research Grade,Grau de Pesquisa,"Community-agreed species-level (or finer) ID, with date, location and media",1,true
+needs_id,Needs ID,Precisa de ID,"Verifiable but without community agreement on a fine enough taxon yet",2,true
+casual,Casual,Casual,"Missing date/location/media, captive/cultivated, or voted not wild",3,false

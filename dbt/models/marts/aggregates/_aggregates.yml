@@ -1,0 +1,135 @@
+version: 2
+
+models:
+  - name: agg_daily_observations
+    description: "Overview page. Grain: (observed date, state, quality grade, iconic group). Additive measures only."
+    columns:
+      - name: observed_date_key
+        description: "FK to dim_date."
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_date'), field: date_key}}
+      - name: observed_on
+        description: "Observation date."
+      - name: state_code
+        description: "UF code (NULL = unknown state)."
+      - name: state_name
+        description: "State name."
+      - name: quality_grade_key
+        description: "Quality grade."
+      - name: iconic_taxon_name
+        description: "Iconic group ('Unknown' when no taxon)."
+      - name: observations
+        description: "Observations."
+      - name: research_observations
+        description: "Research-grade observations."
+      - name: obscured_observations
+        description: "Obscured observations."
+      - name: observations_with_open_photo
+        description: "Observations with at least one openly licensed photo."
+      - name: identifications
+        description: "Sum of identifications_count."
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: {combination_of_columns: [observed_date_key, state_code, quality_grade_key, iconic_taxon_name]}
+
+  - name: agg_species_observations
+    description: "Species catalog page. Grain: one row per species. Cover photo = most-faved openly licensed photo (all-rights-reserved photos excluded)."
+    columns:
+      - name: species_taxon_id
+        description: "Species taxon id (PK)."
+        data_tests: [unique, not_null]
+      - name: taxon_key
+        description: "FK to dim_taxon."
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_taxon'), field: taxon_key}}
+      - name: scientific_name
+        description: "Scientific name."
+      - name: common_name_pt_br
+        description: "Portuguese common name."
+      - name: common_name_en
+        description: "English common name."
+      - name: iconic_taxon_name
+        description: "Iconic group."
+      - name: kingdom_name
+        description: "Kingdom."
+      - name: class_name
+        description: "Class."
+      - name: order_name
+        description: "Order."
+      - name: family_name
+        description: "Family."
+      - name: genus_name
+        description: "Genus."
+      - name: iucn_status
+        description: "Global IUCN status."
+      - name: is_threatened_iucn
+        description: "IUCN VU/EN/CR/EW/EX."
+      - name: brazil_status
+        description: "Brazilian conservation status."
+      - name: establishment_means_brazil
+        description: "native / endemic / introduced."
+      - name: observations
+        description: "Observations (species rank or below)."
+      - name: research_observations
+        description: "Research-grade observations."
+      - name: observers
+        description: "Distinct observers."
+      - name: states
+        description: "Distinct states with observations."
+      - name: first_observed_on
+        description: "First observation date."
+      - name: last_observed_on
+        description: "Last observation date."
+      - name: cover_photo_url
+        description: "Cover photo URL (medium), openly licensed."
+      - name: cover_photo_license
+        description: "Licence of the cover photo."
+        data_tests:
+          - not_null: {config: {where: "cover_photo_url is not null"}}
+      - name: cover_photo_attribution
+        description: "Attribution text to display."
+      - name: cover_photo_observation_id
+        description: "Observation the cover photo comes from."
+
+  - name: agg_geographic_observations
+    description: "Geographic page. Grain: one row per dim_location row. Distinct counts (species richness, observers) per location."
+    columns:
+      - name: location_key
+        description: "FK to dim_location (PK)."
+        data_tests:
+          - unique
+          - not_null
+          - relationships: {arguments: {to: ref('dim_location'), field: location_key}}
+      - name: state_code
+        description: "UF code."
+      - name: state_name
+        description: "State."
+      - name: region
+        description: "Macro-region."
+      - name: municipality_place_id
+        description: "Municipality (NULL = state level only)."
+      - name: municipality_name
+        description: "Municipality name."
+      - name: municipality_center_lat
+        description: "Map latitude (bounding-box centre)."
+      - name: municipality_center_lon
+        description: "Map longitude (bounding-box centre)."
+      - name: observations
+        description: "Observations."
+      - name: research_observations
+        description: "Research-grade observations."
+      - name: obscured_observations
+        description: "Obscured observations (only at state level)."
+      - name: observers
+        description: "Distinct observers."
+      - name: research_species
+        description: "Distinct species among research-grade observations (species richness)."
+      - name: distinct_taxa
+        description: "Distinct taxa of any rank."
+      - name: threatened_species_observations
+        description: "Observations of IUCN-threatened taxa."
+      - name: first_observed_on
+        description: "First observation date."
+      - name: last_observed_on
+        description: "Last observation date."

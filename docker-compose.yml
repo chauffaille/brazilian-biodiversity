@@ -1,0 +1,314 @@
+# Brazilian Biodiversity Intelligence - local infrastructure (Phase 2)
+# Services: PostgreSQL 17, MinIO (built from source), Airflow 3.3 (LocalExecutor),
+#           Spark 4.1 standalone (master + 1 worker), dbt Core (venv inside the Airflow image).
+# All values come from .env (copy .env.example). See docs/phase2_infrastructure.md.
+name: ${COMPOSE_PROJECT_NAME:-bbi}
+
+x-airflow-common: &airflow-common
+  image: bbi-airflow:${AIRFLOW_VERSION}
+  build:
+    context: ./infrastructure/airflow
+    args:
+      AIRFLOW_BASE_IMAGE: ${AIRFLOW_BASE_IMAGE}
+      AIRFLOW_VERSION: ${AIRFLOW_VERSION}
+      PYTHON_VERSION: ${PYTHON_VERSION}
+      SPARK_VERSION: ${SPARK_VERSION}
+      DBT_CORE_VERSION: ${DBT_CORE_VERSION}
+      DBT_POSTGRES_VERSION: ${DBT_POSTGRES_VERSION}
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: "4"
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_AIRFLOW_USER}:${POSTGRES_AIRFLOW_PASSWORD}@postgres:5432/${POSTGRES_AIRFLOW_DB}
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY}
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: utc
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
+    AIRFLOW__API_AUTH__JWT_ISSUER: bbi-airflow
+    AIRFLOW__API__WORKERS: "1"
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "60"
+    # Connections (JSON form, so secrets need no URL-encoding)
+    AIRFLOW_CONN_BIODIVERSITY_DW: '{"conn_type": "postgres", "host": "postgres", "port": 5432, "login": "${POSTGRES_ETL_USER}", "password": "${POSTGRES_ETL_PASSWORD}", "schema": "${POSTGRES_DW_DB}"}'
+    AIRFLOW_CONN_MINIO_S3: '{"conn_type": "aws", "login": "${MINIO_ETL_ACCESS_KEY}", "password": "${MINIO_ETL_SECRET_KEY}", "extra": {"endpoint_url": "http://minio:9000", "region_name": "us-east-1"}}'
+    BRONZE_BUCKET: ${MINIO_BRONZE_BUCKET}
+    SPARK_MASTER_URL: spark://spark-master:7077
+    SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY}
+    SPARK_EXECUTOR_MEMORY: ${SPARK_EXECUTOR_MEMORY}
+    # dbt profile (dbt/profiles.yml reads these)
+    DBT_PROFILES_DIR: /opt/airflow/dbt
+    DBT_PROJECT_DIR: /opt/airflow/dbt
+    DBT_HOST: postgres
+    DBT_PORT: "5432"
+    DBT_DBNAME: ${POSTGRES_DW_DB}
+    DBT_USER: ${POSTGRES_DBT_USER}
+    DBT_PASSWORD: ${POSTGRES_DBT_PASSWORD}
+    # Phase 3 ingestion package (src/ingestion), configured by env
+    PYTHONPATH: /opt/airflow/src
+    BBI_PG_HOST: postgres
+    BBI_PG_PORT: "5432"
+    BBI_PG_DB: ${POSTGRES_DW_DB}
+    BBI_PG_USER: ${POSTGRES_ETL_USER}
+    BBI_PG_PASSWORD: ${POSTGRES_ETL_PASSWORD}
+    BBI_S3_ENDPOINT_URL: http://minio:9000
+    BBI_S3_ACCESS_KEY: ${MINIO_ETL_ACCESS_KEY}
+    BBI_S3_SECRET_KEY: ${MINIO_ETL_SECRET_KEY}
+    BBI_BRONZE_BUCKET: ${MINIO_BRONZE_BUCKET}
+    INAT_USER_AGENT: ${INAT_USER_AGENT}
+    INAT_REQUESTS_PER_MINUTE: ${INAT_REQUESTS_PER_MINUTE}
+    INAT_DAILY_REQUEST_BUDGET: ${INAT_DAILY_REQUEST_BUDGET}
+    INAT_TIMEOUT_S: ${INAT_TIMEOUT_S}
+    INGEST_OBSERVATIONS_SCHEDULE: ${INGEST_OBSERVATIONS_SCHEDULE}
+    INGEST_REFERENCE_SCHEDULE: ${INGEST_REFERENCE_SCHEDULE}
+    BRONZE_TO_SILVER_SCHEDULE: ${BRONZE_TO_SILVER_SCHEDULE}
+    # Phase 6: observability / data quality / deletion sweep
+    BBI_LOG_FORMAT: json
+    DELETION_SWEEP_SCHEDULE: ${DELETION_SWEEP_SCHEDULE}
+    DQ_FRESHNESS_HOURS: ${DQ_FRESHNESS_HOURS}
+    DQ_BACKLOG_HOURS: ${DQ_BACKLOG_HOURS}
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags
+    - ./airflow/plugins:/opt/airflow/plugins
+    - ./spark/jobs:/opt/airflow/spark/jobs
+    - ./dbt:/opt/airflow/dbt
+    - ./src:/opt/airflow/src
+    - ./tests:/opt/airflow/tests
+    - airflow-logs:/opt/airflow/logs
+  user: "${AIRFLOW_UID:-50000}:0"
+  networks: [bbi]
+  depends_on: &airflow-common-depends-on
+    postgres:
+      condition: service_healthy
+
+x-spark-common: &spark-common
+  image: bbi-spark:${SPARK_VERSION}
+  build:
+    context: ./infrastructure/spark
+    args:
+      SPARK_BASE_IMAGE: ${SPARK_BASE_IMAGE}
+      SPARK_VERSION: ${SPARK_VERSION}
+  networks: [bbi]
+  restart: unless-stopped
+
+services:
+  # ---------------------------------------------------------------- PostgreSQL
+  postgres:
+    image: ${POSTGRES_IMAGE}
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: postgres
+      POSTGRES_AIRFLOW_DB: ${POSTGRES_AIRFLOW_DB}
+      POSTGRES_AIRFLOW_USER: ${POSTGRES_AIRFLOW_USER}
+      POSTGRES_AIRFLOW_PASSWORD: ${POSTGRES_AIRFLOW_PASSWORD}
+      POSTGRES_DW_DB: ${POSTGRES_DW_DB}
+      POSTGRES_ETL_USER: ${POSTGRES_ETL_USER}
+      POSTGRES_ETL_PASSWORD: ${POSTGRES_ETL_PASSWORD}
+      POSTGRES_DBT_USER: ${POSTGRES_DBT_USER}
+      POSTGRES_DBT_PASSWORD: ${POSTGRES_DBT_PASSWORD}
+      POSTGRES_POWERBI_USER: ${POSTGRES_POWERBI_USER}
+      POSTGRES_POWERBI_PASSWORD: ${POSTGRES_POWERBI_PASSWORD}
+      TZ: UTC
+      PGTZ: UTC
+    command: >
+      postgres -c shared_buffers=128MB -c work_mem=8MB -c maintenance_work_mem=64MB
+               -c max_connections=60 -c timezone=UTC -c log_timezone=UTC
+    ports:
+      - "${POSTGRES_HOST_PORT}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./sql:/sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DW_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    mem_limit: ${POSTGRES_MEM_LIMIT}
+    cpus: ${POSTGRES_CPUS}
+    restart: unless-stopped
+    networks: [bbi]
+
+  # ---------------------------------------------------------------- MinIO
+  minio:
+    image: bbi-minio:${MINIO_RELEASE}
+    build:
+      context: ./infrastructure/minio
+      args:
+        MINIO_GO_IMAGE: ${MINIO_GO_IMAGE}
+        MINIO_RELEASE: ${MINIO_RELEASE}
+        MC_RELEASE: ${MC_RELEASE}
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "${MINIO_API_HOST_PORT}:9000"
+      - "${MINIO_CONSOLE_HOST_PORT}:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    mem_limit: ${MINIO_MEM_LIMIT}
+    cpus: ${MINIO_CPUS}
+    restart: unless-stopped
+    networks: [bbi]
+
+  minio-init:
+    image: bbi-minio:${MINIO_RELEASE}
+    entrypoint: ["/bin/sh", "/init/init-bronze.sh"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_BRONZE_BUCKET: ${MINIO_BRONZE_BUCKET}
+      MINIO_ETL_ACCESS_KEY: ${MINIO_ETL_ACCESS_KEY}
+      MINIO_ETL_SECRET_KEY: ${MINIO_ETL_SECRET_KEY}
+      MC_CONFIG_DIR: /tmp/.mc
+    volumes:
+      - ./infrastructure/minio/init-bronze.sh:/init/init-bronze.sh:ro
+    depends_on:
+      minio:
+        condition: service_healthy
+    mem_limit: 128m
+    restart: "no"
+    networks: [bbi]
+
+  # ---------------------------------------------------------------- Airflow
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -e
+        mkdir -p /opt/airflow/logs
+        chown -R "${AIRFLOW_UID:-50000}:0" /opt/airflow/logs
+        /entrypoint airflow version
+        echo "Airflow DB migrated and admin user ensured."
+    environment:
+      <<: *airflow-common-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: ${AIRFLOW_ADMIN_USER}
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+    user: "0:0"
+    mem_limit: 1g
+    restart: "no"
+
+  airflow-apiserver:
+    <<: *airflow-common
+    command: api-server
+    ports:
+      - "${AIRFLOW_HOST_PORT}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "-s", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    mem_limit: ${AIRFLOW_APISERVER_MEM_LIMIT}
+    cpus: ${AIRFLOW_APISERVER_CPUS}
+    restart: unless-stopped
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    hostname: airflow-scheduler   # Spark executors connect back to the driver by this name
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "-s", "http://localhost:8974/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    mem_limit: ${AIRFLOW_SCHEDULER_MEM_LIMIT}
+    cpus: ${AIRFLOW_SCHEDULER_CPUS}
+    restart: unless-stopped
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    command: dag-processor
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 60s
+      timeout: 30s
+      retries: 5
+      start_period: 60s
+    mem_limit: ${AIRFLOW_DAG_PROCESSOR_MEM_LIMIT}
+    cpus: ${AIRFLOW_DAG_PROCESSOR_CPUS}
+    restart: unless-stopped
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  # ---------------------------------------------------------------- Spark
+  spark-master:
+    <<: *spark-common
+    hostname: spark-master
+    command: >
+      spark-class org.apache.spark.deploy.master.Master
+      --host spark-master --port 7077 --webui-port 8080
+    environment:
+      SPARK_DAEMON_MEMORY: ${SPARK_DAEMON_MEMORY}
+      # default 60 s; a worker was dropped once after a missed heartbeat on this small VM
+      SPARK_MASTER_OPTS: -Dspark.worker.timeout=180
+    ports:
+      - "${SPARK_MASTER_UI_HOST_PORT}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/json/', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    mem_limit: ${SPARK_MASTER_MEM_LIMIT}
+    cpus: ${SPARK_MASTER_CPUS}
+
+  spark-worker:
+    <<: *spark-common
+    hostname: spark-worker
+    command: >
+      spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+      --cores ${SPARK_WORKER_CORES} --memory ${SPARK_WORKER_MEMORY} --webui-port 8081
+    environment:
+      SPARK_DAEMON_MEMORY: ${SPARK_DAEMON_MEMORY}
+      # executors inherit these: they read Bronze objects from MinIO (read access via etl user)
+      BBI_S3_ENDPOINT_URL: http://minio:9000
+      BBI_S3_ACCESS_KEY: ${MINIO_ETL_ACCESS_KEY}
+      BBI_S3_SECRET_KEY: ${MINIO_ETL_SECRET_KEY}
+    ports:
+      - "${SPARK_WORKER_UI_HOST_PORT}:8081"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8081/json/', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    mem_limit: ${SPARK_WORKER_MEM_LIMIT}
+    cpus: ${SPARK_WORKER_CPUS}
+    depends_on:
+      spark-master:
+        condition: service_healthy
+
+networks:
+  bbi:
+    name: bbi-network
+
+volumes:
+  postgres-data:
+  minio-data:
+  airflow-logs:

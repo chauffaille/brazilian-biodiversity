@@ -1,0 +1,334 @@
+version: 2
+
+models:
+- name: fact_observations
+  description: 'Grain: one row per iNaturalist observation made in Brazil. Incremental (merge on observation_id)
+    driven by the latest Silver change of the observation or its children.'
+  columns:
+  - name: observation_id
+    description: iNaturalist observation id (natural key, PK).
+    data_tests: [unique, not_null]
+  - name: taxon_key
+    description: FK to dim_taxon (md5 of taxon_id; md5 of NULL when the observation has no taxon).
+    data_tests:
+    - relationships:
+        arguments: {to: ref('dim_taxon'), field: taxon_key}
+        config: {where: taxon_id is not null}
+  - {name: taxon_id, description: Observation taxon (current community/owner taxon). NULL = not identified.}
+  - {name: community_taxon_id, description: 'Community taxon when the community agrees, else NULL.'}
+  - name: observer_key
+    description: FK to dim_observer.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments: {to: ref('dim_observer'), field: observer_key}
+  - {name: user_id, description: Observer's iNaturalist user id.}
+  - name: location_key
+    description: FK to dim_location (state + municipality; municipality NULL for obscured observations).
+    data_tests:
+    - not_null
+    - relationships:
+        arguments: {to: ref('dim_location'), field: location_key}
+  - {name: state_place_id, description: iNaturalist place id of the state (admin_level 10).}
+  - {name: municipality_place_id, description: iNaturalist place id of the municipality (admin_level 20); NULL when
+      obscured.}
+  - name: quality_grade_key
+    description: FK to dim_quality_grade.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values: [research, needs_id, casual]
+    - relationships:
+        arguments: {to: ref('dim_quality_grade'), field: quality_grade_key}
+  - name: observed_date_key
+    description: FK to dim_date (local observation date, YYYYMMDD).
+    data_tests:
+    - relationships:
+        arguments: {to: ref('dim_date'), field: date_key}
+        config: {where: observed_date_key is not null}
+  - name: created_date_key
+    description: FK to dim_date (UTC upload date, YYYYMMDD).
+    data_tests:
+    - not_null
+    - relationships:
+        arguments: {to: ref('dim_date'), field: date_key}
+  - {name: observed_on, description: Local calendar date of the observation.}
+  - {name: observed_at, description: Observation instant (UTC).}
+  - name: created_at
+    description: Upload instant (UTC).
+    data_tests: [not_null]
+  - {name: latitude, description: PUBLIC latitude. For obscured observations a randomised point (~30 km).}
+  - {name: longitude, description: PUBLIC longitude. For obscured observations a randomised point (~30 km).}
+  - {name: public_positional_accuracy_m, description: 'Accuracy of the public point in metres (~30,000 when obscured).'}
+  - name: is_obscured
+    description: True when the public point is not the true location (user or taxon geoprivacy).
+    data_tests: [not_null]
+  - {name: geoprivacy, description: Observer's geoprivacy setting (NULL = open).}
+  - {name: taxon_geoprivacy, description: Geoprivacy imposed by the taxon's conservation status.}
+  - {name: is_captive, description: Captive / cultivated.}
+  - {name: is_research_grade, description: quality_grade = research.}
+  - {name: observation_license_code, description: Licence of the observation record (NULL = all rights reserved).}
+  - {name: identifications_count, description: iNaturalist identifications_count.}
+  - {name: num_identification_agreements, description: Identifications agreeing with the observation taxon.}
+  - {name: num_identification_disagreements, description: Identifications disagreeing with the observation taxon.}
+  - {name: comments_count, description: Number of comments.}
+  - {name: faves_count, description: Number of faves.}
+  - {name: photo_count, description: Visible photos (any licence).}
+  - {name: open_license_photo_count, description: Photos with a Creative Commons / CC0 licence.}
+  - {name: sound_count, description: Sounds attached.}
+  - {name: cover_photo_url, description: First openly licensed photo (medium size). All-rights-reserved photos are
+      never exposed.}
+  - {name: cover_photo_license, description: Licence of the cover photo.}
+  - {name: cover_photo_attribution, description: Attribution text to display with the cover photo.}
+  - {name: days_to_upload, description: UTC upload date minus local observation date.}
+  - {name: owners_identification_from_vision, description: Observer's ID came from computer vision.}
+  - {name: uri, description: Observation page on iNaturalist.}
+  - {name: source_updated_at, description: iNaturalist updated_at of the loaded version.}
+  - {name: last_change_at, description: Latest Silver etl_updated_at of the observation or its children (incremental
+      watermark).}
+  data_tests:
+  - coordinates_in_range:
+      arguments: {latitude_column: latitude, longitude_column: longitude}
+  - coordinates_in_range:
+      arguments: {latitude_column: latitude, longitude_column: longitude, min_lat: -35, max_lat: 7, min_lon: -75,
+        max_lon: -27}
+      config: {severity: warn, alias: obs_coordinates_inside_brazil_bbox}
+- name: fact_identifications
+  description: 'Grain: one row per identification. Incremental delete+insert per observation (identifications removed
+    in Silver disappear).'
+  columns:
+  - name: identification_id
+    description: iNaturalist identification id (PK).
+    data_tests: [unique, not_null]
+  - name: observation_id
+    description: Identified observation.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments: {to: ref('fact_observations'), field: observation_id}
+  - name: taxon_key
+    description: FK to dim_taxon (proposed taxon).
+    data_tests:
+    - not_null
+    - relationships:
+        arguments: {to: ref('dim_taxon'), field: taxon_key}
+  - {name: taxon_id, description: Proposed taxon id.}
+  - name: identifier_key
+    description: FK to dim_observer (identifier).
+    data_tests:
+    - not_null
+    - relationships:
+        arguments: {to: ref('dim_observer'), field: observer_key}
+  - {name: identifier_user_id, description: Identifier's user id.}
+  - name: created_date_key
+    description: FK to dim_date (UTC date of the identification).
+    data_tests:
+    - relationships:
+        arguments: {to: ref('dim_date'), field: date_key}
+  - {name: created_at, description: Identification instant (UTC).}
+  - name: category
+    description: leading / improving / supporting / maverick.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values: [leading, improving, supporting, maverick]
+        config: {where: category is not null}
+  - {name: is_current, description: False when withdrawn.}
+  - {name: is_own_observation, description: Made by the observer.}
+  - {name: is_disagreement, description: Explicit disagreement.}
+  - {name: is_vision, description: Suggested by computer vision.}
+  - {name: is_hidden, description: Hidden by moderators.}
+  - {name: sequence_in_observation, description: 1 = first identification of the observation.}
+  - {name: observation_taxon_id, description: Current taxon of the observation.}
+  - {name: matches_observation_taxon, description: Proposed taxon equals the observation's current taxon.}
+  - {name: hours_after_observation_created, description: Hours between upload and this identification.}
+  - {name: observation_last_change_at, description: Incremental watermark (from int_observation_changes).}
+- name: fact_observation_quality_history
+  description: 'Grain: one row per recorded version of an observation''s quality grade / taxon (snapshot-based,
+    from the first dbt run on).'
+  columns:
+  - name: quality_version_key
+    description: Snapshot version id (PK).
+    data_tests: [unique, not_null]
+  - name: observation_id
+    description: Observation.
+    data_tests: [not_null]
+  - name: quality_grade_key
+    description: Quality grade of this version.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values: [research, needs_id, casual]
+  - {name: taxon_id, description: Taxon of this version.}
+  - {name: taxon_key, description: dim_taxon key of this version's taxon.}
+  - {name: community_taxon_id, description: Community taxon of this version.}
+  - {name: valid_from, description: When this version was first seen by dbt.}
+  - {name: valid_to, description: When it was superseded (NULL = current).}
+  - {name: is_current, description: Current version.}
+  - {name: previous_quality_grade, description: Quality grade of the previous version (NULL for the first).}
+- name: dim_taxon
+  description: Type-1 taxon dimension (current version from snap_taxa) with lineage and Brazilian conservation status.
+    Includes stub taxa (is_stub) so every key resolves.
+  columns:
+  - name: taxon_key
+    description: Surrogate key (md5 of taxon_id).
+    data_tests: [unique, not_null]
+  - name: taxon_id
+    description: iNaturalist taxon id.
+    data_tests: [unique, not_null]
+  - {name: scientific_name, description: Scientific name.}
+  - {name: common_name_pt_br, description: Preferred common name in Brazilian Portuguese (when iNaturalist has one).}
+  - {name: common_name_en, description: English common name (enriched taxa only).}
+  - {name: rank, description: Taxonomic rank.}
+  - {name: rank_level, description: Numeric rank level (10 = species).}
+  - {name: is_species_or_below, description: Rank is species or finer.}
+  - {name: parent_id, description: Parent taxon id.}
+  - {name: iconic_taxon_name, description: 'Iconic group (Aves, Plantae, Insecta...).'}
+  - {name: kingdom_name, description: 'Lineage: kingdom.'}
+  - {name: phylum_name, description: 'Lineage: phylum.'}
+  - {name: class_name, description: 'Lineage: class.'}
+  - {name: order_name, description: 'Lineage: order.'}
+  - {name: family_id, description: 'Lineage: family id.'}
+  - {name: family_name, description: 'Lineage: family.'}
+  - {name: genus_id, description: 'Lineage: genus id.'}
+  - {name: genus_name, description: 'Lineage: genus.'}
+  - {name: species_id, description: Species the taxon belongs to (itself for species).}
+  - {name: species_name, description: 'Lineage: species.'}
+  - {name: is_active, description: Active in the iNaturalist taxonomy.}
+  - {name: is_extinct, description: Extinct.}
+  - {name: iucn_status, description: Global IUCN Red List status (enriched taxa).}
+  - {name: is_threatened_iucn, description: IUCN VU / EN / CR / EW / EX.}
+  - {name: brazil_status, description: Most severe Brazilian (national or state) conservation status.}
+  - {name: brazil_status_authority, description: Authority of brazil_status.}
+  - {name: establishment_means_brazil, description: native / endemic / introduced in Brazil (enriched taxa).}
+  - {name: wikipedia_url, description: Wikipedia article.}
+  - {name: global_observations_count, description: iNaturalist-wide observation count at load time.}
+  - {name: is_enriched, description: 'Loaded from /taxa/{id} (full record).'}
+  - {name: is_stub, description: 'Placeholder: referenced but not loaded yet.'}
+  - {name: version_valid_from, description: Start of the current SCD2 version.}
+- name: dim_taxon_history
+  description: SCD2 taxon history (every version from snap_taxa).
+  columns:
+  - name: taxon_version_key
+    description: Version surrogate key (dbt_scd_id).
+    data_tests: [unique, not_null]
+  - {name: taxon_key, description: Type-1 key (joins dim_taxon).}
+  - {name: taxon_id, description: iNaturalist taxon id.}
+  - {name: valid_from, description: Version start.}
+  - {name: valid_to, description: Version end (NULL = current).}
+  - {name: is_current, description: Current version.}
+  - {name: scientific_name, description: Scientific name in this version.}
+  - {name: rank, description: Rank in this version.}
+  - {name: rank_level, description: Numeric rank level in this version.}
+  - {name: parent_id, description: Parent taxon in this version.}
+  - {name: ancestry, description: Ancestry path in this version.}
+  - {name: iconic_taxon_name, description: Iconic group in this version.}
+  - {name: common_name_pt_br, description: Portuguese common name in this version.}
+  - {name: is_active, description: Active in this version.}
+  - {name: is_extinct, description: Extinct in this version.}
+  - {name: iucn_status, description: Global IUCN status in this version.}
+  - {name: establishment_means_brazil, description: Establishment means in Brazil in this version.}
+  - {name: is_stub, description: Placeholder row in this version.}
+  data_tests:
+  - dbt_utils.unique_combination_of_columns:
+      arguments:
+        combination_of_columns: [taxon_id, valid_from]
+- name: dim_observer
+  description: Observers and identifiers, with Brazil activity counts.
+  columns:
+  - name: observer_key
+    description: Surrogate key (md5 of user_id).
+    data_tests: [unique, not_null]
+  - name: user_id
+    description: iNaturalist user id.
+    data_tests: [unique, not_null]
+  - {name: login, description: Public login.}
+  - {name: name, description: Public display name (may be NULL).}
+  - {name: has_orcid, description: The user linked an ORCID.}
+  - {name: user_created_at, description: Account creation (UTC).}
+  - {name: global_observations_count, description: iNaturalist-wide observations at load time.}
+  - {name: global_species_count, description: iNaturalist-wide species observed.}
+  - {name: global_identifications_count, description: iNaturalist-wide identifications made.}
+  - {name: brazil_observations, description: Observations in Gold.}
+  - {name: brazil_research_observations, description: Research-grade observations in Gold.}
+  - {name: brazil_identifications, description: Identifications in Gold.}
+  - {name: brazil_identifications_for_others, description: Identifications on other people's observations.}
+  - {name: first_observed_on, description: First observation date in Gold.}
+  - {name: last_observed_on, description: Last observation date in Gold.}
+  - {name: is_suspended, description: Suspended account.}
+  - {name: is_stub, description: Placeholder user.}
+- name: dim_location
+  description: 'Grain: (state, municipality) combination used by observations; state-only rows for obscured observations;
+    ''Unknown'' row when no state is known.'
+  columns:
+  - name: location_key
+    description: Surrogate key (md5 of state_place_id, municipality_place_id).
+    data_tests: [unique, not_null]
+  - {name: state_place_id, description: iNaturalist place id of the state.}
+  - {name: state_name, description: State name ('Unknown' if none).}
+  - {name: state_code, description: UF code (from the brazil_states seed).}
+  - {name: region, description: IBGE macro-region.}
+  - {name: state_ibge_code, description: IBGE state code.}
+  - {name: municipality_place_id, description: iNaturalist place id of the municipality (NULL = state level only).}
+  - {name: municipality_name, description: 'Municipality name, ''(state level only)'' or ''Unknown''.'}
+  - {name: municipality_display_name, description: 'iNaturalist display name, e.g. ''Ubatuba, SP, BR''.'}
+  - {name: municipality_center_lat, description: Centre of the municipality bounding box (for map visuals).}
+  - {name: municipality_center_lon, description: Centre of the municipality bounding box.}
+  - {name: has_municipality, description: Municipality known.}
+  data_tests:
+  - coordinates_in_range:
+      arguments: {latitude_column: municipality_center_lat, longitude_column: municipality_center_lon}
+- name: dim_date
+  description: Generated calendar (1800-01-01 to today + 1 year; real data has observed_on = 1899-11-29 from a client
+    default-date bug).
+  columns:
+  - name: date_key
+    description: YYYYMMDD.
+    data_tests: [unique, not_null]
+  - name: date
+    description: Calendar date.
+    data_tests: [unique, not_null]
+  - {name: year, description: Year.}
+  - {name: quarter, description: Quarter.}
+  - {name: month, description: Month number.}
+  - {name: year_month, description: YYYY-MM.}
+  - {name: day_of_month, description: Day of month.}
+  - {name: iso_day_of_week, description: 1 = Monday ... 7 = Sunday.}
+  - {name: iso_week, description: ISO week.}
+  - {name: is_weekend, description: Saturday or Sunday.}
+  - {name: season_br, description: Southern-hemisphere meteorological season.}
+- name: dim_quality_grade
+  description: The three iNaturalist quality grades (from the quality_grades seed).
+  columns:
+  - name: quality_grade_key
+    description: Code (PK).
+    data_tests: [unique, not_null]
+  - {name: quality_grade, description: Code.}
+  - {name: quality_grade_label_en, description: English label.}
+  - {name: quality_grade_label_pt, description: Portuguese label.}
+  - {name: description, description: Meaning.}
+  - {name: sort_order, description: Display order.}
+  - {name: is_verifiable, description: research and needs_id are verifiable.}
+- name: bridge_observation_place
+  description: 'Grain: (observation, place). Every place containing an observation.'
+  columns:
+  - name: observation_id
+    description: Observation.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments: {to: ref('fact_observations'), field: observation_id}
+  - name: place_id
+    description: iNaturalist place.
+    data_tests: [not_null]
+  - {name: place_name, description: Place name (NULL for stubs).}
+  - {name: place_display_name, description: Place display name.}
+  - {name: place_type, description: iNaturalist place_type code.}
+  - {name: admin_level, description: '0 country, 10 state, 20 municipality, NULL community place.'}
+  - {name: is_brazil_admin, description: Brazilian administrative unit.}
+  - {name: is_place_stub, description: Placeholder place (not fetched yet).}
+  data_tests:
+  - dbt_utils.unique_combination_of_columns:
+      arguments:
+        combination_of_columns: [observation_id, place_id]

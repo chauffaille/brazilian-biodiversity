@@ -1,0 +1,27 @@
+version: 2
+
+models:
+  - name: int_observation_admin_places
+    description: "State and municipality per observation (municipality withheld when obscured)."
+    columns:
+      - name: observation_id
+        description: "PK."
+        data_tests: [unique, not_null]
+  - name: int_taxon_lineage
+    description: "Kingdom ... species ancestors of each taxon (pivot of taxon_ancestors)."
+    columns:
+      - name: taxon_id
+        description: "PK."
+        data_tests: [unique, not_null]
+  - name: int_observation_media
+    description: "Photo / sound counts and first openly licensed photo per observation."
+    columns:
+      - name: observation_id
+        description: "PK."
+        data_tests: [unique, not_null]
+  - name: int_observation_changes
+    description: "Latest Silver change (observation or child) per observation; incremental driver."
+    columns:
+      - name: observation_id
+        description: "PK."
+        data_tests: [unique, not_null]

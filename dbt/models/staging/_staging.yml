@@ -1,0 +1,49 @@
+version: 2
+
+# Staging = thin views over Silver (already typed, deduplicated and normalised in Phase 4):
+# renames, a few derived columns, no re-cleaning. Built in gold_stg (not visible to powerbi_ro).
+models:
+  - name: stg_observations
+    description: "Live observations (is_deleted_in_source = false) with derived UTC upload date."
+    columns:
+      - name: observation_id
+        description: "PK."
+        data_tests: [unique, not_null]
+      - name: quality_grade
+        description: "research / needs_id / casual."
+        data_tests:
+          - accepted_values: {arguments: {values: ['research', 'needs_id', 'casual']}}
+  - name: stg_identifications
+    description: "Identifications with boolean NULLs defaulted."
+    columns:
+      - name: identification_id
+        description: "PK."
+        data_tests: [unique, not_null]
+  - name: stg_taxa
+    description: "Taxa with reporting-friendly names."
+    columns:
+      - name: taxon_id
+        description: "PK."
+        data_tests: [unique, not_null]
+  - name: stg_taxon_ancestors
+    description: "Taxon closure (taxon itself included at the deepest level)."
+  - name: stg_users
+    description: "Users with global counters."
+    columns:
+      - name: user_id
+        description: "PK."
+        data_tests: [unique, not_null]
+  - name: stg_places
+    description: "Places (admin units and community places)."
+    columns:
+      - name: place_id
+        description: "PK."
+        data_tests: [unique, not_null]
+  - name: stg_observation_places
+    description: "Observation-place links."
+  - name: stg_photos
+    description: "One row per visible (observation, photo) with licence; is_open_license = licence not NULL."
+  - name: stg_observation_sounds
+    description: "Observation-sound links."
+  - name: stg_conservation_statuses
+    description: "Conservation statuses per taxon (all authorities)."

@@ -1,0 +1,28 @@
+state_code,state_name,region,ibge_code
+AC,Acre,Norte,12
+AL,Alagoas,Nordeste,27
+AP,Amapá,Norte,16
+AM,Amazonas,Norte,13
+BA,Bahia,Nordeste,29
+CE,Ceará,Nordeste,23
+DF,Distrito Federal,Centro-Oeste,53
+ES,Espírito Santo,Sudeste,32
+GO,Goiás,Centro-Oeste,52
+MA,Maranhão,Nordeste,21
+MT,Mato Grosso,Centro-Oeste,51
+MS,Mato Grosso do Sul,Centro-Oeste,50
+MG,Minas Gerais,Sudeste,31
+PA,Pará,Norte,15
+PB,Paraíba,Nordeste,25
+PR,Paraná,Sul,41
+PE,Pernambuco,Nordeste,26
+PI,Piauí,Nordeste,22
+RJ,Rio de Janeiro,Sudeste,33
+RN,Rio Grande do Norte,Nordeste,24
+RS,Rio Grande do Sul,Sul,43
+RO,Rondônia,Norte,11
+RR,Roraima,Norte,14
+SC,Santa Catarina,Sul,42
+SP,São Paulo,Sudeste,35
+SE,Sergipe,Nordeste,28
+TO,Tocantins,Norte,17

@@ -1,0 +1,29 @@
+version: 2
+
+snapshots:
+  # SCD2 on taxonomic / conservation attributes. Taxonomy changes over time (renames, swaps,
+  # rank changes, inactivation) and so do common names, IUCN status and establishment means.
+  # dim_taxon (type 1, current) serves reporting; dim_taxon_history keeps every version.
+  - name: snap_taxa
+    relation: ref('stg_taxa')
+    description: "SCD2 history of taxa (check strategy on taxonomic and conservation attributes)."
+    config:
+      schema: gold_snapshots
+      unique_key: taxon_id
+      strategy: check
+      check_cols: [scientific_name, rank, rank_level, parent_id, ancestry, iconic_taxon_id,
+                   is_active, is_extinct, common_name_pt_br, iucn_status,
+                   establishment_means_brazil, is_stub]
+      hard_deletes: ignore
+
+  # Quality-grade history of observations, recorded from the first dbt run onwards
+  # (Silver keeps only the latest version, so earlier transitions are unknown).
+  - name: snap_observation_quality
+    relation: ref('stg_observations')
+    description: "SCD2 history of each observation's quality grade and taxon."
+    config:
+      schema: gold_snapshots
+      unique_key: observation_id
+      strategy: check
+      check_cols: [quality_grade, taxon_id, community_taxon_id]
+      hard_deletes: ignore

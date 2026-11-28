@@ -1,0 +1,73 @@
+version: 2
+
+sources:
+  - name: silver
+    description: "Typed, deduplicated iNaturalist data loaded by the Phase 4 Spark job (Bronze -> Silver)."
+    schema: silver
+    loaded_at_field: etl_updated_at
+    freshness:
+      warn_after: {count: 26, period: hour}
+      error_after: {count: 72, period: hour}
+    tables:
+      - name: observations
+        description: "One row per iNaturalist observation (latest version)."
+      - name: identifications
+        description: "One row per identification of an observation."
+      - name: taxa
+        description: "Taxa referenced by observations/identifications, enriched from /taxa when fetched."
+      - name: taxon_ancestors
+        description: "Taxon closure: one row per (taxon, ancestor), the taxon itself included."
+        freshness: null
+      - name: taxon_conservation_statuses
+        description: "Conservation status records per taxon, all authorities and places."
+        freshness: null
+      - name: users
+        description: "Observers and identifiers."
+      - name: places
+        description: "Places from /places/{ids}: country, states (admin_level 10), municipalities (20), community places."
+        freshness: null
+      - name: observation_places
+        description: "Every place containing an observation (from place_ids)."
+      - name: photos
+        description: "Photo metadata (licence, attribution, URLs). No image bytes."
+      - name: observation_photos
+        description: "Observation-photo links with position."
+      - name: sounds
+        description: "Sound metadata."
+        freshness: null
+      - name: observation_sounds
+        description: "Observation-sound links."
+        freshness: null
+
+  - name: metadata
+    description: "Pipeline control tables (ingestion, processing, transformation)."
+    schema: metadata
+    tables:
+      - name: pipeline_runs
+        description: "Ingestion runs (API -> Bronze)."
+      - name: ingestion_files
+        description: "Bronze file catalogue with Silver load status."
+      - name: ingestion_watermarks
+        description: "Full-load checkpoints and incremental watermarks."
+      - name: api_requests
+        description: "Every HTTP attempt made to the iNaturalist API."
+      - name: processing_runs
+        description: "Bronze -> Silver batches (one merge transaction each)."
+      - name: processing_run_tables
+        description: "Per-table counts of each Bronze -> Silver batch."
+      - name: rejected_records
+        description: "Records rejected or warned during Bronze -> Silver."
+      - name: schema_drift
+        description: "Unexpected / missing source fields detected per batch."
+      - name: transformation_runs
+        description: "dbt runs (Silver -> Gold) recorded by dag_silver_to_gold."
+      - name: dq_runs
+        description: "Data-quality runs (GX) with gate result."
+      - name: data_quality_results
+        description: "One row per expectation per DQ run (and pre-merge staging checks)."
+      - name: task_failures
+        description: "Failed Airflow task tries (on_failure_callback)."
+      - name: deletion_checks
+        description: "Deletion sweeps (id-only API checks)."
+      - name: v_pipeline_issues
+        description: "View: stuck runs, pending Bronze files, failures, DQ gate failures."

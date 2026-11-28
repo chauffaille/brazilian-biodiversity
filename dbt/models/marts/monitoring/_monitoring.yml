@@ -1,0 +1,189 @@
+version: 2
+
+# Views over the metadata schema for the Power BI "pipeline monitoring" page. They live in
+# `gold` (powerbi_ro may read gold only) and run with the privileges of their owner
+# (dbt_user), so powerbi_ro needs no access to `metadata` itself.
+models:
+- name: mon_ingestion_runs
+  description: 'Ingestion runs (API -> Bronze): status, duration, pages, records, requests.'
+  columns:
+  - name: run_id
+    description: Ingestion run id.
+    data_tests: [unique, not_null]
+  - {name: pipeline, description: Pipeline name.}
+  - {name: entity, description: observations / places / taxa.}
+  - {name: mode, description: full / incremental / reference.}
+  - {name: status, description: Run or file status.}
+  - {name: started_at, description: Start (UTC).}
+  - {name: finished_at, description: End (UTC).}
+  - {name: duration_s, description: Duration in seconds.}
+  - {name: pages_written, description: Bronze pages written.}
+  - {name: records_written, description: Records written to Bronze.}
+  - {name: bytes_written, description: Bytes written to Bronze.}
+  - {name: requests_made, description: API requests made.}
+  - {name: airflow_dag_id, description: Airflow DAG that ran it.}
+  - {name: airflow_run_id, description: Airflow run id.}
+  - {name: error_message, description: Error (first 500 chars).}
+- name: mon_processing_runs
+  description: Bronze -> Silver batches with inserted / updated / skipped / deleted / rejected counts.
+  columns:
+  - name: run_id
+    description: Processing run id.
+    data_tests: [unique, not_null]
+  - {name: is_trial, description: Trial batch from Phase 4 development (data later reset).}
+  - {name: status, description: Run or file status.}
+  - {name: started_at, description: Start (UTC).}
+  - {name: finished_at, description: End (UTC).}
+  - {name: duration_s, description: Duration in seconds.}
+  - {name: files_processed, description: Bronze files in the batch.}
+  - {name: records_read, description: Records read from Bronze.}
+  - {name: rows_staged, description: Rows written to staging.}
+  - {name: rows_inserted, description: Silver rows inserted.}
+  - {name: rows_updated, description: Silver rows updated.}
+  - {name: rows_skipped, description: Staged rows unchanged or older (skipped).}
+  - {name: rows_deleted, description: Child rows deleted by child sync.}
+  - {name: rows_rejected, description: Rejected records.}
+  - {name: stubs_created, description: Placeholder rows created.}
+  - {name: airflow_dag_id, description: Airflow DAG that ran it.}
+  - {name: airflow_run_id, description: Airflow run id.}
+  - {name: error_message, description: Error (first 500 chars).}
+- name: mon_transformation_runs
+  description: dbt runs (Silver -> Gold) recorded by dag_silver_to_gold.
+  columns:
+  - name: run_id
+    description: Transformation run id.
+    data_tests: [unique, not_null]
+  - {name: status, description: Run or file status.}
+  - {name: started_at, description: Start (UTC).}
+  - {name: finished_at, description: End (UTC).}
+  - {name: elapsed_s, description: Duration in seconds.}
+  - {name: dbt_command, description: dbt steps run.}
+  - {name: models_ok, description: Models built.}
+  - {name: models_error, description: Models/snapshots/seeds failed.}
+  - {name: tests_pass, description: Tests passed.}
+  - {name: tests_warn, description: Tests warned.}
+  - {name: tests_fail, description: Tests failed.}
+  - {name: snapshots_ok, description: Snapshots taken.}
+  - {name: airflow_run_id, description: Airflow run id.}
+  - {name: error_message, description: Error (first 500 chars).}
+- name: mon_watermarks
+  description: Ingestion checkpoints / watermarks and their age in hours.
+  columns:
+  - {name: hours_since, description: Hours since the watermark (or the checkpoint update).}
+  - {name: pipeline, description: Pipeline name.}
+  - {name: scope_key, description: Window or scope of the watermark.}
+  - {name: status, description: Run or file status.}
+  - {name: watermark_ts, description: Incremental watermark (UTC).}
+  - {name: last_id, description: id_above checkpoint.}
+  - {name: updated_at, description: Last update.}
+- name: mon_bronze_files_daily
+  description: Bronze files per day, entity and Silver load status.
+  columns:
+  - {name: files, description: Number of Bronze objects.}
+  - {name: registered_date, description: UTC date the file was registered.}
+  - {name: entity, description: observations / places / taxa.}
+  - {name: status, description: Run or file status.}
+  - {name: records, description: Records in the files.}
+  - {name: bytes_stored, description: Bytes stored in MinIO (gzip).}
+  - {name: bytes_raw, description: Original response bytes.}
+  - {name: last_silver_load_at, description: Latest Silver load of these files.}
+- name: mon_rejected_records
+  description: Rejected / warned records and schema drift, aggregated per run.
+  columns:
+  - name: kind
+    description: reject_or_warning | schema_drift.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values: [reject_or_warning, schema_drift]
+  - {name: run_id, description: Run id.}
+  - {name: entity, description: observations / places / taxa.}
+  - {name: detail, description: Severity (reject/warning) or drift type (unexpected/missing).}
+  - {name: reason, description: Reason or field path.}
+  - {name: occurrences, description: Number of occurrences.}
+  - {name: sample_file, description: Example Bronze file.}
+  - {name: last_seen_at, description: Latest occurrence.}
+- name: mon_api_requests_daily
+  description: API requests per UTC day vs the 10,000/day guidance.
+  columns:
+  - name: request_date
+    description: UTC day.
+    data_tests: [unique, not_null]
+  - {name: requests, description: HTTP attempts that day.}
+  - {name: ok_requests, description: HTTP 200 responses.}
+  - {name: rate_limited, description: HTTP 429 responses.}
+  - {name: server_or_network_errors, description: 5xx responses or network failures.}
+  - {name: retries, description: Sum of retry counts.}
+  - {name: avg_latency_ms, description: Average latency (ms).}
+  - {name: bytes_downloaded, description: Bytes downloaded (decompressed bodies).}
+  - {name: pct_of_daily_guidance, description: 'Requests as % of the 10,000/day guidance.'}
+- name: mon_pipeline_health
+  description: 'One-row KPI card: last successes, pending files, failures, API usage today, watermark.'
+  columns:
+  - {name: last_ingestion_success_at, description: Last successful ingestion run end.}
+  - {name: last_silver_success_at, description: Last successful Silver batch end.}
+  - {name: last_gold_success_at, description: Last successful dbt run end.}
+  - {name: bronze_files_pending, description: Bronze files waiting for Silver.}
+  - {name: bronze_files_loaded, description: Bronze files loaded into Silver.}
+  - {name: ingestion_failures_7d, description: 'Failed ingestion runs, last 7 days.'}
+  - {name: silver_failures_7d, description: 'Failed Silver batches, last 7 days.'}
+  - {name: rejected_records_total, description: 'Rejected records (severity reject), all time.'}
+  - {name: api_requests_today, description: API requests in the current UTC day.}
+  - {name: incremental_watermark, description: Current observations incremental watermark.}
+  - {name: refreshed_at, description: Query time.}
+- name: mon_pipeline_issues
+  description: 'Everything needing attention: stuck runs, stalled Bronze files, incomplete full-load windows, failures and DQ gate failures (7 days).'
+  columns:
+  - {name: issue, description: 'stuck_run | pending_bronze_file | incomplete_full_window | failed_run_7d | task_failure_7d | dq_gate_failed_7d.'}
+  - {name: layer, description: 'ingestion | silver | gold | quality | deletion | airflow.'}
+  - {name: ref, description: Run id / file path / scope key / dag.task.}
+  - {name: detail, description: Pipeline or error detail.}
+  - {name: since, description: When the condition started.}
+  - {name: age_hours, description: Hours since `since`.}
+- name: mon_data_quality
+  description: Latest result of every data-quality check (GX suites and pre-merge staging gate).
+  columns:
+  - {name: check_name, description: Check id.}
+  - {name: suite, description: 'silver_observations | silver_identifications | pipeline | staging_premerge.'}
+  - {name: table_name, description: Checked table.}
+  - {name: severity, description: 'error (blocks Gold) | warn.'}
+  - {name: success, description: Check passed.}
+  - {name: status, description: 'pass | warn | fail.'}
+  - {name: observed_value, description: Observed value (count of unexpected rows or metric).}
+  - {name: failed_rows, description: Row-level findings sent to rejected_records.}
+  - {name: description, description: What the check verifies.}
+  - {name: checked_at, description: When it ran.}
+  - {name: dq_run_id, description: DQ run (NULL for pre-merge checks).}
+  - {name: run_gate_passed, description: Whether that DQ run let Gold run.}
+- name: mon_task_failures
+  description: Failed Airflow task tries recorded by the on_failure_callback.
+  columns:
+  - name: failure_id
+    description: PK.
+    data_tests: [unique, not_null]
+  - {name: dag_id, description: DAG.}
+  - {name: task_id, description: Task.}
+  - {name: run_id, description: Airflow run id.}
+  - {name: try_number, description: Try number.}
+  - {name: max_tries, description: Retries configured.}
+  - {name: exception, description: Exception (first 500 chars).}
+  - {name: log_url, description: Airflow log URL.}
+  - {name: failed_at, description: Failure time (UTC).}
+- name: mon_deletion_checks
+  description: Deletion sweeps with coverage of the Silver observations.
+  columns:
+  - name: run_id
+    description: Sweep run id.
+    data_tests: [unique, not_null]
+  - {name: status, description: Run status.}
+  - {name: started_at, description: Start.}
+  - {name: finished_at, description: End.}
+  - {name: max_requests, description: Request budget of the run.}
+  - {name: requests_made, description: API requests made.}
+  - {name: ids_checked, description: Observation ids checked.}
+  - {name: deleted_found, description: Newly flagged as deleted.}
+  - {name: restored, description: Previously flagged ids that exist again.}
+  - {name: batches_aborted, description: Batches skipped by the anomaly guard.}
+  - {name: error_message, description: Error (first 500 chars).}
+  - {name: observations_ever_checked, description: Silver observations checked at least once.}
+  - {name: observations_flagged_deleted, description: Silver observations currently flagged deleted.}

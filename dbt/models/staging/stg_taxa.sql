@@ -1,0 +1,21 @@
+select
+    taxon_id,
+    name                         as scientific_name,
+    rank,
+    rank_level,
+    parent_id,
+    ancestry,
+    iconic_taxon_id,
+    iconic_taxon_name,
+    preferred_common_name_pt_br  as common_name_pt_br,
+    english_common_name          as common_name_en,
+    is_active,
+    is_extinct,
+    observations_count           as global_observations_count,
+    wikipedia_url,
+    establishment_means_brazil,
+    iucn_status,
+    is_enriched,
+    is_stub,
+    etl_updated_at
+from {{ source('silver', 'taxa') }}

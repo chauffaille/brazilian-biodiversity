@@ -1,0 +1,11 @@
+# Extra Python packages for the Airflow image.
+# Versions are pinned by the official Airflow constraints file passed in the Dockerfile.
+# postgres / amazon (S3 -> MinIO) / fab / standard providers already ship with the base image.
+apache-airflow-providers-postgres
+apache-airflow-providers-amazon
+# unit tests (tests/) run inside the Airflow image
+pytest==9.2.0
+# NOTE: apache-airflow-providers-apache-spark is intentionally NOT installed: in the 3.3.2
+# constraints it pulls `pyspark-client` (Spark Connect), which ships the same `pyspark`
+# package as the full PySpark distribution we need for spark-submit. DAGs call spark-submit
+# through BashOperator instead.

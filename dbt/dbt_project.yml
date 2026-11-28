@@ -1,0 +1,58 @@
+name: biodiversity
+version: "0.5.0"
+config-version: 2
+profile: biodiversity
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+snapshot-paths: ["snapshots"]
+target-path: "target"
+log-path: "logs"
+packages-install-path: "dbt_packages"
+clean-targets: ["target", "dbt_packages"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  brazil_place_id: 6878
+  # date_spine bounds for dim_date (observations can be very old)
+  dim_date_start: "1800-01-01"
+  dim_date_end_years_ahead: 1
+  # incremental facts re-read this much before the last processed etl_updated_at
+  incremental_lookback_hours: 2
+  # never used as a group photo (portraits, concerts, ... identified as people)
+  homo_sapiens_taxon_id: 43584
+
+models:
+  biodiversity:
+    +persist_docs: {relation: true, columns: true}
+    staging:
+      +schema: gold_stg
+      +materialized: view
+    intermediate:
+      +schema: gold_stg
+      +materialized: view
+    marts:
+      +schema: gold
+      +materialized: table
+      +grants:
+        select: ["{{ env_var('POWERBI_ROLE', 'powerbi_ro') }}"]
+      monitoring:
+        +materialized: view
+
+seeds:
+  biodiversity:
+    +schema: gold
+    +grants:
+      select: ["{{ env_var('POWERBI_ROLE', 'powerbi_ro') }}"]
+
+snapshots:
+  biodiversity:
+    +schema: gold_snapshots
+
+tests:
+  biodiversity:
+    +store_failures: false
